@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Count!</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#FFE082;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
+
+/* ── START SCREEN ── */
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#FFE082;cursor:pointer;z-index:10}
+#start-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+#start-wrap::before,#start-wrap::after{content:'';position:absolute;border-radius:50%;border:6px solid #FF6B2B;opacity:0;animation:pulse 2s ease-out infinite}
+#start-wrap::after{animation-delay:1s}
+@keyframes pulse{0%{width:180px;height:180px;opacity:.7}100%{width:340px;height:340px;opacity:0}}
+#start-dino{width:min(64vw,260px);height:auto;animation:bob 1.4s ease-in-out infinite;position:relative;z-index:1}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-18px) rotate(2deg)}}
+#tap-hint{font-size:clamp(52px,15vw,80px);animation:hint 1.3s ease-in-out infinite}
+@keyframes hint{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.25) translateY(-8px)}}
+
+/* ── GAME SCREEN ── */
+#game{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:space-between;padding:20px 16px 28px;transition:background-color .5s}
+#game.active{display:flex}
+
+/* stars row */
+#stars{display:flex;gap:10px;justify-content:center;align-items:center;min-height:54px;padding:4px}
+.star{font-size:clamp(30px,9vw,46px);opacity:.18;transform:scale(.75);display:inline-block;transition:opacity .15s,transform .15s}
+.star.lit{opacity:1;animation:star-pop .4s cubic-bezier(.36,.07,.19,.97) forwards}
+@keyframes star-pop{0%{transform:scale(.2) rotate(-25deg)}60%{transform:scale(1.6) rotate(12deg)}100%{transform:scale(1) rotate(0deg)}}
+
+/* objects grid */
+#objects{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;flex:1;width:100%;max-width:500px;padding:6px 0;align-content:center}
+
+.obj{background:none;border:none;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;touch-action:manipulation;outline:none;border-radius:14px;position:relative;transition:outline .15s}
+.obj svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.18));pointer-events:none}
+.obj.tapped{outline:5px solid #4CAF50;outline-offset:4px}
+.obj.tapped svg{filter:drop-shadow(0 4px 10px rgba(0,0,0,.18)) brightness(1.12) saturate(1.2)}
+
+@keyframes wiggle{
+  0%  {transform:rotate(0) scale(1)}
+  18% {transform:rotate(-16deg) scale(1.2)}
+  36% {transform:rotate(16deg) scale(1.2)}
+  54% {transform:rotate(-9deg) scale(1.1)}
+  72% {transform:rotate(9deg) scale(1.05)}
+  100%{transform:rotate(0) scale(1)}
+}
+.wiggling{animation:wiggle .45s ease-in-out}
+
+/* ── CONFETTI ── */
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
+.cp{position:absolute;animation:fall var(--d) var(--dl) ease-in both}
+@keyframes fall{
+  0%  {transform:translateY(0) rotate(0deg) scale(1);opacity:1}
+  100%{transform:translateY(110vh) rotate(calc(var(--s)*720deg)) scale(.4);opacity:0}
+}
+
+/* ── FLASH ── */
+#flash{position:fixed;inset:0;background:radial-gradient(circle,rgba(255,255,255,.92) 0%,rgba(255,255,255,0) 70%);pointer-events:none;z-index:30;opacity:0}
+#flash.go{animation:flash .55s ease-out forwards}
+@keyframes flash{0%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- START SCREEN -->
+<div id="start">
+  <div id="start-wrap">
+    <svg id="start-dino" viewBox="0 0 200 185" xmlns="http://www.w3.org/2000/svg">
+      <path d="M30 122 C6 132 10 100 34 107" fill="#5BB85B" stroke="#2E6B2E" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="100" cy="122" rx="66" ry="44" fill="#5BB85B" stroke="#2E6B2E" stroke-width="5.5"/>
+      <rect x="96" y="78" width="30" height="42" rx="14" fill="#5BB85B" stroke="#2E6B2E" stroke-width="5.5"/>
+      <ellipse cx="132" cy="62" rx="42" ry="35" fill="#5BB85B" stroke="#2E6B2E" stroke-width="5.5"/>
+      <path d="M103 74 Q132 92 160 74 L160 80 Q132 100 103 82 Z" fill="#7BD47B" stroke="#2E6B2E" stroke-width="4"/>
+      <path d="M110 75 L112 86 L115 75" fill="white" stroke="#2E6B2E" stroke-width="2.5"/>
+      <path d="M125 78 L127 89 L130 78" fill="white" stroke="#2E6B2E" stroke-width="2.5"/>
+      <path d="M141 78 L143 89 L146 78" fill="white" stroke="#2E6B2E" stroke-width="2.5"/>
+      <circle cx="120" cy="50" r="17" fill="white" stroke="#2E6B2E" stroke-width="4"/>
+      <circle cx="122" cy="50" r="10" fill="#111"/>
+      <circle cx="126" cy="46" r="3.5" fill="white"/>
+      <polygon points="120,78 114,50 124,78" fill="#FF6B2B" stroke="#C04010" stroke-width="3"/>
+      <polygon points="136,74 131,44 141,74" fill="#FF6B2B" stroke="#C04010" stroke-width="3"/>
+      <path d="M106 116 C90 104 82 114 86 122 C90 126 106 122 106 116Z" fill="#5BB85B" stroke="#2E6B2E" stroke-width="4.5"/>
+      <path d="M140 116 C152 102 168 100 170 112 C172 120 158 124 152 120" fill="#5BB85B" stroke="#2E6B2E" stroke-width="4.5"/>
+      <rect x="62" y="158" width="30" height="22" rx="9" fill="#5BB85B" stroke="#2E6B2E" stroke-width="4.5"/>
+      <rect x="108" y="158" width="30" height="22" rx="9" fill="#5BB85B" stroke="#2E6B2E" stroke-width="4.5"/>
+      <circle cx="163" cy="64" r="4" fill="#2E6B2E"/>
+    </svg>
+  </div>
+  <div id="tap-hint">👆</div>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="game">
+  <div id="stars"></div>
+  <div id="objects"></div>
+</div>
+
+<!-- EFFECTS -->
+<div id="confetti"></div>
+<div id="flash"></div>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════
+// AUDIO
+// ═══════════════════════════════════════
+let AC = null;
+
+function initAC() {
+  if (AC) return;
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+  } catch(e) {}
+}
+
+function env(g, t, atk, hold, rel, vol) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + atk);
+  g.gain.setValueAtTime(vol, t + atk + hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + atk + hold + rel);
+}
+
+function playRoar() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  const len = AC.sampleRate * 0.55;
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = AC.createBufferSource();
+  src.buffer = buf;
+  const bp = AC.createBiquadFilter();
+  bp.type = 'bandpass'; bp.Q.value = 2;
+  bp.frequency.setValueAtTime(115, t);
+  bp.frequency.exponentialRampToValueAtTime(72, t + 0.55);
+  const g = AC.createGain();
+  env(g, t, 0.02, 0.22, 0.28, 0.72);
+  src.connect(bp); bp.connect(g); g.connect(AC.destination);
+  src.start(t); src.stop(t + 0.6);
+}
+
+function playHonk() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  [[200, 0], [252, 0.07]].forEach(([freq, dl]) => {
+    const o = AC.createOscillator();
+    o.type = 'square'; o.frequency.value = freq;
+    const g = AC.createGain();
+    env(g, t + dl, 0.01, 0.16, 0.14, 0.22);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t + dl); o.stop(t + dl + 0.38);
+  });
+}
+
+function playVroom() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  const o = AC.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(68, t);
+  o.frequency.exponentialRampToValueAtTime(215, t + 0.17);
+  o.frequency.exponentialRampToValueAtTime(105, t + 0.5);
+  const lp = AC.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(580, t);
+  lp.frequency.exponentialRampToValueAtTime(1400, t + 0.17);
+  lp.frequency.exponentialRampToValueAtTime(480, t + 0.5);
+  const g = AC.createGain();
+  env(g, t, 0.02, 0.26, 0.22, 0.46);
+  o.connect(lp); lp.connect(g); g.connect(AC.destination);
+  o.start(t); o.stop(t + 0.56);
+}
+
+function playCheer() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  [523, 659, 784, 1047].forEach((f, i) => {
+    const o = AC.createOscillator();
+    o.type = 'sine'; o.frequency.value = f;
+    const g = AC.createGain();
+    const s = t + i * 0.13;
+    env(g, s, 0.04, 0.1, 0.2, 0.38);
+    o.connect(g); g.connect(AC.destination);
+    o.start(s); o.stop(s + 0.4);
+  });
+}
+
+// ═══════════════════════════════════════
+// SPEECH
+// ═══════════════════════════════════════
+const NUMS = ['','One','Two','Three','Four','Five'];
+
+function say(txt, rate, pitch) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt);
+  u.rate  = rate  || 0.82;
+  u.pitch = pitch || 1.25;
+  u.volume = 1;
+  window.speechSynthesis.speak(u);
+}
+
+// ═══════════════════════════════════════
+// SVG CHARACTERS
+// ═══════════════════════════════════════
+const D_PAL = [
+  ['#5BB85B','#2E6B2E','#FF6B2B'],
+  ['#42A5F5','#0D47A1','#FF4081'],
+  ['#FF7043','#BF360C','#FFD600'],
+  ['#AB47BC','#6A1B9A','#69F0AE'],
+  ['#FFB300','#7A5000','#FF5252'],
+];
+
+function svgDino(i) {
+  const [b,s,sp] = D_PAL[i % D_PAL.length];
+  return `<svg viewBox="0 0 150 130" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+<path d="M28 90 C8 98 12 74 32 78" fill="${b}" stroke="${s}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="78" cy="90" rx="46" ry="30" fill="${b}" stroke="${s}" stroke-width="5"/>
+<rect x="74" y="58" width="24" height="30" rx="11" fill="${b}" stroke="${s}" stroke-width="5"/>
+<ellipse cx="106" cy="46" rx="30" ry="25" fill="${b}" stroke="${s}" stroke-width="5"/>
+<path d="M84 57 Q106 70 122 57 L122 62 Q106 76 84 63 Z" fill="${b}" stroke="${s}" stroke-width="3.5"/>
+<path d="M89 58 L91 66 L94 58" fill="white" stroke="${s}" stroke-width="2"/>
+<path d="M101 60 L103 68 L106 60" fill="white" stroke="${s}" stroke-width="2"/>
+<circle cx="96" cy="37" r="12" fill="white" stroke="${s}" stroke-width="3.5"/>
+<circle cx="98" cy="37" r="7" fill="#111"/>
+<circle cx="101" cy="34" r="2.5" fill="white"/>
+<polygon points="92,56 87,34 96,56" fill="${sp}" stroke="${s}" stroke-width="2.5"/>
+<polygon points="106,52 102,30 110,52" fill="${sp}" stroke="${s}" stroke-width="2.5"/>
+<path d="M84 86 C72 74 66 83 70 90 C74 93 84 89 84 86Z" fill="${b}" stroke="${s}" stroke-width="3.5"/>
+<rect x="50" y="114" width="22" height="13" rx="5" fill="${b}" stroke="${s}" stroke-width="4"/>
+<rect x="82" y="114" width="22" height="13" rx="5" fill="${b}" stroke="${s}" stroke-width="4"/>
+<circle cx="124" cy="47" r="3" fill="${s}"/>
+</svg>`;
+}
+
+const T_PAL = [
+  ['#FF6D00','#E65100','#7B2D00'],
+  ['#E53935','#C62828','#7F0000'],
+  ['#43A047','#388E3C','#1B5E20'],
+  ['#7B1FA2','#6A1B9A','#38006B'],
+  ['#0288D1','#0277BD','#01579B'],
+];
+
+function svgTruck(i) {
+  const [cab,bed,s] = T_PAL[i % T_PAL.length];
+  return `<svg viewBox="0 0 170 115" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+<rect x="8" y="40" width="82" height="48" rx="5" fill="${bed}" stroke="${s}" stroke-width="5"/>
+<line x1="36" y1="40" x2="36" y2="88" stroke="${s}" stroke-width="2.5" opacity=".4"/>
+<line x1="62" y1="40" x2="62" y2="88" stroke="${s}" stroke-width="2.5" opacity=".4"/>
+<rect x="90" y="32" width="60" height="56" rx="9" fill="${cab}" stroke="${s}" stroke-width="5"/>
+<path d="M90 32 Q102 10 132 16 L150 32 Z" fill="${cab}" stroke="${s}" stroke-width="5" stroke-linejoin="round"/>
+<rect x="100" y="20" width="36" height="30" rx="6" fill="#FFF176" stroke="${s}" stroke-width="3.5"/>
+<ellipse cx="148" cy="70" rx="8" ry="7" fill="#FFF176" stroke="${s}" stroke-width="3"/>
+<rect x="84" y="14" width="7" height="22" rx="3.5" fill="#BDBDBD" stroke="#757575" stroke-width="2.5"/>
+<circle cx="87" cy="10" r="6" fill="#E0E0E0" opacity=".65"/>
+<circle cx="40" cy="98" r="19" fill="#212121" stroke="#616161" stroke-width="4"/>
+<circle cx="40" cy="98" r="8" fill="#9E9E9E"/>
+<circle cx="120" cy="98" r="19" fill="#212121" stroke="#616161" stroke-width="4"/>
+<circle cx="120" cy="98" r="8" fill="#9E9E9E"/>
+</svg>`;
+}
+
+const C_PAL = [
+  ['#1E88E5','#0D3F7A','#BBDEFB'],
+  ['#E53935','#7F0000','#FFCDD2'],
+  ['#43A047','#1B5E20','#C8E6C9'],
+  ['#F9A825','#7B4F00','#FFF9C4'],
+  ['#8E24AA','#38006B','#E1BEE7'],
+];
+
+function svgCar(i) {
+  const [b,s,w] = C_PAL[i % C_PAL.length];
+  return `<svg viewBox="0 0 170 105" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+<rect x="12" y="55" width="146" height="33" rx="12" fill="${b}" stroke="${s}" stroke-width="5"/>
+<path d="M42 55 Q58 18 110 18 Q138 18 150 55 Z" fill="${b}" stroke="${s}" stroke-width="5" stroke-linejoin="round"/>
+<path d="M50 52 Q64 26 108 26 Q132 26 146 52 Z" fill="${w}" stroke="${s}" stroke-width="3"/>
+<line x1="100" y1="26" x2="100" y2="52" stroke="${s}" stroke-width="3"/>
+<ellipse cx="152" cy="66" rx="9" ry="7" fill="#FFF176" stroke="${s}" stroke-width="3"/>
+<ellipse cx="18" cy="66" rx="8" ry="6" fill="#EF5350" stroke="${s}" stroke-width="3"/>
+<line x1="88" y1="55" x2="88" y2="88" stroke="${s}" stroke-width="2.5" opacity=".4"/>
+<rect x="62" y="66" width="16" height="5" rx="2.5" fill="${s}" opacity=".5"/>
+<circle cx="48" cy="90" r="17" fill="#212121" stroke="#616161" stroke-width="4"/>
+<circle cx="48" cy="90" r="7" fill="#9E9E9E"/>
+<circle cx="128" cy="90" r="17" fill="#212121" stroke="#616161" stroke-width="4"/>
+<circle cx="128" cy="90" r="7" fill="#9E9E9E"/>
+</svg>`;
+}
+
+// ═══════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════
+const THEMES = ['dino','truck','car'];
+const BG     = {dino:'#E8F5E9', truck:'#FFF3E0', car:'#E3F2FD'};
+const SFX    = {dino:playRoar,   truck:playHonk,  car:playVroom};
+const SING   = {dino:'dinosaur', truck:'truck',   car:'car'};
+const PLUR   = {dino:'dinosaurs',truck:'trucks',  car:'cars'};
+
+// object-size per count (width = height)
+const SZ = ['','min(52vw,240px)','min(42vw,200px)','min(28vw,170px)','min(40vw,185px)','min(27vw,155px)'];
+
+let gs = { wins:0, theme:'dino', target:0, tapped:new Set(), locked:false, lastTheme:null };
+
+function nextRound() {
+  gs.locked = false;
+  gs.tapped = new Set();
+  const pool = THEMES.filter(t => t !== gs.lastTheme);
+  gs.theme = pool[Math.floor(Math.random() * pool.length)];
+  gs.lastTheme = gs.theme;
+  const max = gs.wins >= 3 ? 5 : 3;
+  gs.target = Math.floor(Math.random() * max) + 1;
+  render();
+  setTimeout(() => {
+    const noun = gs.target === 1 ? SING[gs.theme] : PLUR[gs.theme];
+    say(NUMS[gs.target] + ' ' + noun + '!');
+  }, 380);
+}
+
+function render() {
+  const gameEl = document.getElementById('game');
+  const starsEl = document.getElementById('stars');
+  const objsEl  = document.getElementById('objects');
+
+  gameEl.style.backgroundColor = BG[gs.theme];
+
+  starsEl.innerHTML = '';
+  for (let i = 0; i < gs.target; i++) {
+    const el = document.createElement('span');
+    el.className = 'star';
+    el.textContent = '⭐';
+    el.id = 'st' + i;
+    starsEl.appendChild(el);
+  }
+
+  objsEl.innerHTML = '';
+  const sz = SZ[gs.target];
+  const builders = {dino:svgDino, truck:svgTruck, car:svgCar};
+  for (let i = 0; i < gs.target; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'obj';
+    btn.style.width = sz;
+    btn.style.height = sz;
+    btn.dataset.i = i;
+    btn.innerHTML = builders[gs.theme](i);
+    btn.addEventListener('pointerdown', onTap);
+    objsEl.appendChild(btn);
+  }
+}
+
+function onTap(e) {
+  e.preventDefault();
+  if (gs.locked) return;
+  const btn = e.currentTarget;
+  const idx = +btn.dataset.i;
+
+  SFX[gs.theme]();
+  wiggle(btn);
+
+  if (gs.tapped.has(idx)) return;
+  gs.tapped.add(idx);
+  btn.classList.add('tapped');
+
+  const n = gs.tapped.size;
+  const star = document.getElementById('st' + (n - 1));
+  if (star) { star.classList.add('lit'); star.style.opacity = '1'; }
+
+  say(NUMS[n] + '!', 0.94, 1.35);
+
+  if (n === gs.target) {
+    gs.locked = true;
+    setTimeout(celebrate, 560);
+  }
+}
+
+function wiggle(el) {
+  el.classList.remove('wiggling');
+  void el.offsetWidth;
+  el.classList.add('wiggling');
+  el.addEventListener('animationend', () => el.classList.remove('wiggling'), {once:true});
+}
+
+function celebrate() {
+  gs.wins++;
+  playCheer();
+  spawnConfetti();
+  flashScreen();
+  const noun = gs.target === 1 ? SING[gs.theme] : PLUR[gs.theme];
+  setTimeout(() => say('You counted ' + NUMS[gs.target] + ' ' + noun + '! Great job!', 0.78, 1.2), 280);
+  setTimeout(() => { clearConfetti(); nextRound(); }, 3100);
+}
+
+// ═══════════════════════════════════════
+// CONFETTI
+// ═══════════════════════════════════════
+const CPALS = ['#FF6B2B','#FFD600','#1E88E5','#43A047','#E53935','#AB47BC','#00BCD4','#FF80AB','#76FF03'];
+
+function spawnConfetti() {
+  const el = document.getElementById('confetti');
+  for (let i = 0; i < 72; i++) {
+    const p = document.createElement('div');
+    p.className = 'cp';
+    const sz = 10 + Math.random() * 12;
+    p.style.cssText =
+      'left:'  + (Math.random() * 110 - 5) + 'vw;' +
+      'top:-'  + sz + 'px;' +
+      'width:' + sz + 'px;' +
+      'height:'+ sz + 'px;' +
+      'background:' + CPALS[i % CPALS.length] + ';' +
+      'border-radius:' + (Math.random() > .5 ? '50%' : '3px') + ';' +
+      '--d:'  + (1.4 + Math.random() * 1.2) + 's;' +
+      '--dl:' + (Math.random() * .55) + 's;' +
+      '--s:'  + (Math.random() > .5 ? 1 : -1) + ';';
+    el.appendChild(p);
+  }
+}
+
+function clearConfetti() { document.getElementById('confetti').innerHTML = ''; }
+
+function flashScreen() {
+  const f = document.getElementById('flash');
+  f.classList.remove('go');
+  void f.offsetWidth;
+  f.classList.add('go');
+}
+
+// ═══════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════
+document.getElementById('start').addEventListener('pointerdown', function() {
+  initAC();
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  }
+  document.getElementById('start').style.display = 'none';
+  document.getElementById('game').classList.add('active');
+  nextRound();
+}, {once:true});
+</script>
+</body>
+</html>
